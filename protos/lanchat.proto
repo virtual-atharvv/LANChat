@@ -1,0 +1,125 @@
+syntax = "proto3";
+
+package lanchat.v1;
+
+enum FrameType {
+  FRAME_TYPE_UNSPECIFIED = 0;
+  HELLO = 1;
+  PRESENCE = 2;
+  MSG = 3;
+  ACK = 4;
+  READ = 5;
+  TYPING = 6;
+  FILE_OFFER = 7;
+  FILE_CHUNK = 8;
+  FILE_ACK = 9;
+  SYNC_REQ = 10;
+  SYNC_RES = 11;
+  HEARTBEAT = 12;
+}
+
+enum MessageKind {
+  MESSAGE_KIND_TEXT = 0;
+  MESSAGE_KIND_REACTION = 1;
+  MESSAGE_KIND_EDIT = 2;
+  MESSAGE_KIND_DELETE = 3;
+  MESSAGE_KIND_PIN = 4;
+  MESSAGE_KIND_SENDER_KEY = 5;
+}
+
+message LanFrame {
+  uint32 protocol_version = 1;
+  FrameType type = 2;
+  string sender_id = 3;
+  uint64 lamport_clock = 4;
+  bytes payload = 5;
+  bytes signature = 6; // Ed25519 signature over (protocol_version || type || sender_id || lamport_clock || payload)
+}
+
+message HelloPayload {
+  bytes ed25519_public_key = 1;
+  bytes x25519_ephemeral_key = 2;
+  string display_name = 3;
+  uint32 avatar_color = 4;
+  uint32 listen_port = 5;
+  bytes noise_handshake_data = 6;
+}
+
+message PresencePayload {
+  string display_name = 1;
+  uint32 avatar_color = 2;
+  bool is_online = 3;
+  bool is_host = 4;
+  string room_id = 5;
+  uint64 host_epoch = 6;
+  uint32 listen_port = 7;
+}
+
+message MsgPayload {
+  string message_id = 1;      // 26-char ULID
+  string room_id = 2;
+  MessageKind kind = 3;
+  string target_message_id = 4; // For replies, reactions, edits, deletes, pins
+  bytes nonce = 5;              // 12-byte ChaCha20-Poly1305 nonce
+  bytes ciphertext = 6;         // Encrypted UTF-8 JSON body or SenderKey distribution
+  uint32 ttl_seconds = 7;       // 0 = persistent
+  uint64 sent_at_ms = 8;
+}
+
+message AckPayload {
+  string message_id = 1;
+  string room_id = 2;
+}
+
+message ReadPayload {
+  string room_id = 1;
+  string up_to_message_id = 2;
+  uint64 up_to_lamport = 3;
+}
+
+message TypingPayload {
+  string room_id = 1;
+  bool is_typing = 2;
+}
+
+message FileOfferPayload {
+  string file_id = 1;          // ULID
+  string room_id = 2;
+  string file_name = 3;
+  string mime_type = 4;
+  uint64 total_bytes = 5;
+  uint32 chunk_size = 6;       // 262144 (256 KiB)
+  uint32 total_chunks = 7;
+  bytes sha256_digest = 8;     // 32 bytes
+  bytes thumbnail_bytes = 9;   // Optional compressed preview <= 32 KiB
+}
+
+message FileChunkPayload {
+  string file_id = 1;
+  uint32 chunk_index = 2;
+  bytes nonce = 3;
+  bytes ciphertext = 4;
+}
+
+message FileAckPayload {
+  string file_id = 1;
+  uint32 next_chunk_index = 2;
+  bool completed = 3;
+  bool rejected = 4;
+}
+
+message SyncCursor {
+  string sender_id = 1;
+  uint64 max_lamport = 2;
+}
+
+message SyncReqPayload {
+  string room_id = 1;
+  repeated SyncCursor cursors = 2;
+}
+
+message SyncResPayload {
+  string room_id = 1;
+  repeated MsgPayload messages = 2;
+  bool has_more = 3;
+}
